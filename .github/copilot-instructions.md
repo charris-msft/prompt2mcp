@@ -2,9 +2,9 @@
 
 This project is a fully functional MCP (Model Context Protocol) server that automatically converts VS Code prompt files (.prompt.md) into MCP tools.
 
-## Project Status: ✅ COMPLETE
+## Project Status: ✅ COMPLETE & ENHANCED
 
-The server has been successfully implemented and tested with the following features:
+The server has been successfully implemented, tested, and enhanced with intelligent content analysis for diverse prompt types.
 
 ### ✅ Implemented Features
 - **Multi-location scanning**: Automatically discovers prompt files in VS Code workspace (`.github/prompts`) and user profile directories
@@ -12,6 +12,9 @@ The server has been successfully implemented and tested with the following featu
 - **YAML frontmatter parsing**: Extracts metadata including description, mode, model, and tools
 - **Smart exclusion**: Respects `prompt2mcp:false` flag (at file start or in frontmatter)
 - **Hot reloading**: File system monitoring with automatic tool list updates
+- **Intelligent analysis**: Automatically categorizes prompts (architecture, documentation, task planning, etc.)
+- **Smart descriptions**: Generates contextual descriptions and parameter hints based on prompt content
+- **Diverse prompt support**: Handles technical, creative, planning, and specialized prompt types
 - **Proper MCP protocol**: Full MCP server implementation with tool discovery and execution
 - **Development setup**: Editable installation, VS Code tasks, and MCP Inspector integration
 

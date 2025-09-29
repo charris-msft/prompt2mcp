@@ -7,6 +7,8 @@ An MCP (Model Context Protocol) server that automatically converts your VS Code 
 - **Automatic Discovery**: Scans VS Code workspace and user prompt directories
 - **Hot Reloading**: Automatically detects when prompt files are added, modified, or deleted
 - **Smart Exclusion**: Respects `prompt2mcp:false` flag to exclude specific prompts
+- **Intelligent Analysis**: Automatically categorizes prompts and generates smart descriptions
+- **Diverse Prompt Support**: Handles architecture, documentation, task planning, code review, and more
 - **Metadata Support**: Parses YAML frontmatter for descriptions, modes, and other settings
 - **Multiple Locations**: Supports both workspace (`.github/prompts`) and user profile prompts
 - **Cross-Platform**: Works on Windows, macOS, and Linux

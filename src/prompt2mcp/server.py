@@ -87,7 +87,20 @@ class PromptFile:
     
     def _extract_name(self) -> str:
         """Extract tool name from filename."""
-        return self.file_path.stem.replace('.prompt', '').replace('-', '_').replace(' ', '_')
+        # Remove .prompt extension and clean up the name
+        base_name = self.file_path.stem.replace('.prompt', '')
+        
+        # Simple conversion: replace spaces and hyphens with underscores, lowercase
+        tool_name = base_name.replace(' ', '_').replace('-', '_').lower()
+        
+        # Remove any double underscores and clean up
+        while '__' in tool_name:
+            tool_name = tool_name.replace('__', '_')
+        
+        # Remove leading/trailing underscores
+        tool_name = tool_name.strip('_')
+        
+        return tool_name
     
     def _parse_file(self) -> None:
         """Parse the prompt file to extract metadata and content."""
@@ -147,6 +160,212 @@ class Prompt2MCPServer:
         # Set up MCP server handlers
         self._setup_handlers()
     
+    def _enhance_tool_description(self, prompt_file: PromptFile) -> str:
+        """Create an enhanced description that tells the LLM when to use this tool."""
+        base_description = prompt_file.description
+        
+        # If no description provided, generate one from content analysis
+        if not base_description or base_description == f"Instructions from {prompt_file.file_path.name}":
+            base_description = self._generate_smart_description(prompt_file)
+        
+        # Extract keywords and create trigger phrases
+        keywords = self._extract_keywords_from_content(prompt_file.content, prompt_file.name)
+        
+        # Create trigger phrase with most relevant keywords
+        if keywords:
+            # Group keywords by type for better organization
+            tech_keywords = [k for k in keywords if k in {'azure', 'ai', 'api', 'sdk', 'javascript', 'python', 'react', 'node', 'docker', 'kubernetes'}]
+            domain_keywords = [k for k in keywords if k in {'architecture', 'documentation', 'task', 'epic', 'project', 'design', 'planning'}]
+            action_keywords = [k for k in keywords if k in {'generate', 'create', 'review', 'analyze', 'breakdown', 'implement', 'deploy'}]
+            
+            # Use most relevant keywords (prioritize actions, then domains, then tech)
+            relevant_keywords = (action_keywords[:2] + domain_keywords[:2] + tech_keywords[:2])[:5]
+            
+            if relevant_keywords:
+                trigger_phrase = f"Use when working with: {', '.join(relevant_keywords)}"
+                enhanced = f"{base_description}. {trigger_phrase}"
+            else:
+                enhanced = base_description
+        else:
+            enhanced = base_description
+        
+        # Add mode-specific guidance
+        if prompt_file.mode and prompt_file.mode != "agent":
+            enhanced += f" (Optimized for {prompt_file.mode} mode)"
+        
+        # Add model recommendation if specified
+        if prompt_file.model:
+            enhanced += f" [Works best with {prompt_file.model}]"
+            
+        return enhanced
+    
+    def _generate_smart_description(self, prompt_file: PromptFile) -> str:
+        """Generate a smart description by analyzing the prompt content."""
+        content = prompt_file.content.lower()
+        name_parts = prompt_file.name.replace('_', ' ').replace('-', ' ').split()
+        
+        # Pattern matching for common prompt types
+        if 'architecture' in content or 'system' in content or 'design' in content:
+            if any(word in name_parts for word in ['epic', 'arch', 'architecture']):
+                return "Generate high-level technical architecture specifications and system design documentation"
+            else:
+                return "Provide architectural guidance and system design recommendations"
+        
+        elif 'documentation' in content or 'document' in content or 'readme' in content:
+            return "Create comprehensive technical documentation following best practices"
+        
+        elif 'breakdown' in content or 'steps' in content or 'task' in name_parts:
+            return "Break down complex tasks into manageable, actionable steps with clear priorities"
+        
+        elif 'review' in content or 'analyze' in content or 'audit' in content:
+            return "Perform thorough code or document reviews with detailed analysis and recommendations"
+        
+        elif 'azure' in content or 'ai' in content or 'sdk' in content:
+            if 'integration' in content or 'connect' in content:
+                return "Provide guidance for Azure AI service integrations and SDK implementations"
+            else:
+                return "Assist with Azure AI development and service configuration"
+        
+        elif 'generate' in content or 'create' in content or 'build' in content:
+            return "Generate code, configurations, or technical deliverables based on specifications"
+        
+        elif 'test' in content or 'testing' in content or 'qa' in content:
+            return "Provide testing strategies, test case generation, and quality assurance guidance"
+        
+        elif 'deploy' in content or 'deployment' in content or 'devops' in content:
+            return "Guide deployment processes, infrastructure setup, and DevOps best practices"
+        
+        else:
+            # Generic description based on name
+            action_words = ['generate', 'create', 'build', 'analyze', 'review', 'plan', 'design', 'implement']
+            name_lower = prompt_file.name.lower()
+            
+            for action in action_words:
+                if action in name_lower:
+                    return f"Specialized tool to {action} solutions based on detailed requirements and context"
+            
+            return f"Specialized assistant for {' '.join(name_parts)} tasks and requirements"
+    
+    def _extract_keywords_from_content(self, content: str, name: str) -> List[str]:
+        """Extract relevant keywords from prompt content to help LLM understand when to use it."""
+        keywords = set()
+        content_lower = content.lower()
+        
+        # Extract from name (convert underscores/hyphens to spaces)
+        name_words = name.replace('_', ' ').replace('-', ' ').split()
+        keywords.update([word.lower() for word in name_words if len(word) > 2])
+        
+        # Technology and framework terms
+        tech_terms = {
+            'azure', 'aws', 'gcp', 'cloud', 'ai', 'ml', 'agents', 'sdk', 'api', 'rest', 'graphql',
+            'docker', 'kubernetes', 'container', 'microservices', 'serverless',
+            'javascript', 'typescript', 'python', 'java', 'csharp', 'go', 'rust',
+            'react', 'vue', 'angular', 'node', 'express', 'fastapi', 'flask', 'django',
+            'sql', 'nosql', 'database', 'postgresql', 'mongodb', 'redis',
+            'authentication', 'authorization', 'security', 'oauth', 'jwt',
+            'testing', 'deployment', 'cicd', 'devops', 'monitoring'
+        }
+        
+        # Domain-specific terms
+        domain_terms = {
+            'architecture', 'design', 'system', 'software', 'engineering', 'technical',
+            'documentation', 'docs', 'readme', 'guide', 'tutorial', 'example',
+            'task', 'project', 'planning', 'management', 'workflow', 'process',
+            'epic', 'feature', 'requirement', 'specification', 'prd',
+            'frontend', 'backend', 'fullstack', 'web', 'mobile', 'desktop',
+            'integration', 'service', 'component', 'module', 'library', 'framework'
+        }
+        
+        # Action words that indicate the tool's purpose
+        action_terms = {
+            'generate', 'create', 'build', 'develop', 'implement', 'design', 'architect',
+            'review', 'analyze', 'evaluate', 'assess', 'audit', 'inspect',
+            'test', 'validate', 'verify', 'debug', 'troubleshoot',
+            'deploy', 'install', 'configure', 'setup', 'initialize',
+            'integrate', 'connect', 'authenticate', 'authorize', 'manage', 'handle',
+            'document', 'explain', 'describe', 'outline', 'breakdown', 'plan',
+            'optimize', 'improve', 'refactor', 'migrate', 'update', 'upgrade'
+        }
+        
+        # Combine all term sets
+        all_terms = tech_terms | domain_terms | action_terms
+        
+        # Find terms in content
+        for term in all_terms:
+            if term in content_lower:
+                keywords.add(term)
+        
+        # Extract important phrases (look for quoted or emphasized text)
+        import re
+        
+        # Look for quoted phrases
+        quoted_phrases = re.findall(r'"([^"]+)"', content)
+        for phrase in quoted_phrases[:3]:  # Limit to first 3
+            if len(phrase.split()) <= 3:  # Only short phrases
+                keywords.add(phrase.lower())
+        
+        # Look for bold/emphasized text
+        emphasized = re.findall(r'\*\*([^*]+)\*\*', content)
+        for phrase in emphasized[:3]:  # Limit to first 3
+            if len(phrase.split()) <= 3:  # Only short phrases
+                keywords.add(phrase.lower())
+        
+        # Look for headers (markdown)
+        headers = re.findall(r'^#+\s+(.+)$', content, re.MULTILINE)
+        for header in headers[:3]:  # Limit to first 3 headers
+            header_words = header.lower().split()
+            keywords.update([word for word in header_words if len(word) > 3])
+        
+        return list(keywords)[:12]  # Limit to top 12 most relevant
+    
+    def _generate_parameter_descriptions(self, prompt_file: PromptFile) -> tuple[str, str]:
+        """Generate more specific parameter descriptions based on the prompt content."""
+        name_lower = prompt_file.name.lower()
+        content_lower = prompt_file.content.lower() 
+        
+        # Analyze content for context clues
+        context_patterns = {
+            'azure|cloud|aws|gcp': "Cloud platform details, existing infrastructure, or specific services being used",
+            'code|programming|development|software': "Existing codebase, repository information, or development environment details",
+            'documentation|docs|readme|guide': "Project information, existing documentation, or specific areas to document",
+            'architecture|design|system': "System requirements, existing architecture, or technical constraints",
+            'task|project|planning|management': "Project scope, timeline, team composition, or organizational context",
+            'epic|feature|requirement|specification': "Product requirements, user stories, business objectives, or stakeholder needs",
+            'test|testing|qa|quality': "Testing environment, existing test coverage, or quality requirements",
+            'deployment|devops|cicd|infrastructure': "Target environment, deployment constraints, or infrastructure details",
+            'integration|api|service|microservice': "Existing systems, API specifications, or service dependencies",
+            'security|auth|authentication|authorization': "Security requirements, compliance needs, or existing authentication systems"
+        }
+        
+        task_patterns = {
+            'generate|create|build|develop|implement': "Specific component, feature, or deliverable you want to generate or create",
+            'review|analyze|evaluate|assess|audit': "Specific code, document, system, or process you want reviewed or analyzed",
+            'breakdown|plan|organize|structure': "Complex task, project, or problem you want broken down into manageable parts",  
+            'document|explain|describe|outline': "Code, process, system, or concept you want documented or explained",
+            'architecture|design|architect': "System requirements, constraints, and objectives for the architectural design",
+            'integration|connect|integrate': "Systems, services, or components you want to integrate or connect",
+            'deploy|setup|configure|install': "Target environment, deployment requirements, or configuration needs",
+            'test|validate|verify|debug': "Code, system, or process you want tested, validated, or debugged",
+            'optimize|improve|refactor|enhance': "Existing code, system, or process you want to optimize or improve",
+            'troubleshoot|diagnose|fix|resolve': "Problem, error, or issue you want to troubleshoot or resolve"
+        }
+        
+        # Find best matching context description
+        context_desc = "Additional context, project details, or background information relevant to the task"
+        for pattern, desc in context_patterns.items():
+            if any(keyword in content_lower or keyword in name_lower for keyword in pattern.split('|')):
+                context_desc = desc
+                break
+        
+        # Find best matching task description
+        task_desc = "Specific task, question, or objective you want to accomplish using these instructions"
+        for pattern, desc in task_patterns.items():
+            if any(keyword in content_lower for keyword in pattern.split('|')):
+                task_desc = desc
+                break
+        
+        return context_desc, task_desc
+    
     def _setup_handlers(self):
         """Set up MCP server message handlers."""
         
@@ -157,25 +376,35 @@ class Prompt2MCPServer:
             
             for prompt_file in self.prompt_files.values():
                 if not prompt_file.exclude_from_mcp:
+                    # Create a more descriptive tool description
+                    enhanced_description = self._enhance_tool_description(prompt_file)
+                    
+                    # Create more specific parameter descriptions
+                    context_desc, task_desc = self._generate_parameter_descriptions(prompt_file)
+                    
                     tool = types.Tool(
                         name=prompt_file.name,
-                        description=prompt_file.description,
+                        description=enhanced_description,
                         inputSchema={
                             "type": "object",
                             "properties": {
                                 "context": {
                                     "type": "string",
-                                    "description": "Additional context or information to consider with these instructions"
+                                    "description": context_desc
                                 },
                                 "task": {
                                     "type": "string", 
-                                    "description": "Specific task or question to address using these instructions"
+                                    "description": task_desc
                                 }
                             },
                             "additionalProperties": False
                         }
                     )
                     tools.append(tool)
+            
+            # Debug: Log tool names for troubleshooting
+            for tool in tools:
+                logger.info(f"Generated tool: '{tool.name}' from prompt file")
             
             logger.info(f"Returning {len(tools)} tools from prompt files")
             return tools
@@ -192,38 +421,103 @@ class Prompt2MCPServer:
             if prompt_file.exclude_from_mcp:
                 raise ValueError(f"Tool '{name}' is excluded from MCP")
             
-            # Build the response content
+            # Build the response content intelligently
             response_parts = []
             
-            # Add the main prompt content
-            response_parts.append(f"# Instructions from {prompt_file.file_path.name}\n")
-            response_parts.append(prompt_file.content)
+            # Determine the best way to present this prompt
+            content_type = self._analyze_prompt_type(prompt_file)
             
-            # Add context if provided
+            # Add appropriate header based on content type
+            if content_type == "architecture":
+                response_parts.append(f"# Architecture Design Instructions")
+            elif content_type == "documentation":
+                response_parts.append(f"# Documentation Guidelines")
+            elif content_type == "task_breakdown":
+                response_parts.append(f"# Task Planning Instructions")
+            elif content_type == "code_review":
+                response_parts.append(f"# Code Review Guidelines")
+            else:
+                response_parts.append(f"# Instructions from {prompt_file.file_path.name}")
+            
+            # Add the main prompt content
+            response_parts.append(f"\n{prompt_file.content}")
+            
+            # Add context in a format appropriate for the prompt type
             context = arguments.get("context", "").strip()
             if context:
-                response_parts.append(f"\n\n## Additional Context\n{context}")
+                if content_type == "architecture":
+                    response_parts.append(f"\n\n## System Context\n{context}")
+                elif content_type == "documentation":
+                    response_parts.append(f"\n\n## Project Context\n{context}")
+                elif content_type == "task_breakdown":
+                    response_parts.append(f"\n\n## Background Context\n{context}")
+                else:
+                    response_parts.append(f"\n\n## Additional Context\n{context}")
             
-            # Add specific task if provided
+            # Add task in a format appropriate for the prompt type
             task = arguments.get("task", "").strip()
             if task:
-                response_parts.append(f"\n\n## Specific Task\n{task}")
+                if content_type == "architecture":
+                    response_parts.append(f"\n\n## Architecture Requirements\n{task}")
+                elif content_type == "documentation":
+                    response_parts.append(f"\n\n## Documentation Scope\n{task}")
+                elif content_type == "task_breakdown":
+                    response_parts.append(f"\n\n## Task to Break Down\n{task}")
+                else:
+                    response_parts.append(f"\n\n## Specific Task\n{task}")
             
-            # Add metadata information
-            if prompt_file.mode != "agent":
-                response_parts.append(f"\n\n*Note: This prompt is designed for '{prompt_file.mode}' mode.*")
+            # Add helpful metadata
+            metadata_parts = []
+            if prompt_file.mode and prompt_file.mode != "agent":
+                metadata_parts.append(f"**Mode**: {prompt_file.mode}")
             
             if prompt_file.model:
-                response_parts.append(f"\n\n*Recommended model: {prompt_file.model}*")
+                metadata_parts.append(f"**Recommended Model**: {prompt_file.model}")
             
             if prompt_file.tools:
-                response_parts.append(f"\n\n*Associated tools: {', '.join(prompt_file.tools)}*")
+                metadata_parts.append(f"**Associated Tools**: {', '.join(prompt_file.tools)}")
+            
+            if metadata_parts:
+                response_parts.append(f"\n\n---\n*{' | '.join(metadata_parts)}*")
             
             result_content = "\n".join(response_parts)
             
-            logger.info(f"Executed tool '{name}' with context length: {len(context)} chars, task length: {len(task)} chars")
+            logger.info(f"Executed tool '{name}' ({content_type}) with context length: {len(context)} chars, task length: {len(task)} chars")
             
             return [types.TextContent(type="text", text=result_content)]
+    
+    def _analyze_prompt_type(self, prompt_file: PromptFile) -> str:
+        """Analyze the prompt to determine its primary type/purpose."""
+        content_lower = prompt_file.content.lower()
+        name_lower = prompt_file.name.lower()
+        
+        # Architecture and design
+        if any(term in content_lower or term in name_lower for term in 
+               ['architecture', 'system design', 'technical spec', 'arch', 'epic']):
+            return "architecture"
+        
+        # Documentation 
+        elif any(term in content_lower or term in name_lower for term in 
+                 ['documentation', 'docs', 'readme', 'guide', 'document']):
+            return "documentation"
+        
+        # Task breakdown and planning
+        elif any(term in content_lower or term in name_lower for term in 
+                 ['breakdown', 'steps', 'task', 'plan', 'organize']):
+            return "task_breakdown"
+        
+        # Code review and analysis
+        elif any(term in content_lower or term in name_lower for term in 
+                 ['review', 'analyze', 'audit', 'inspect', 'evaluate']):
+            return "code_review"
+        
+        # Integration and development
+        elif any(term in content_lower or term in name_lower for term in 
+                 ['integration', 'sdk', 'api', 'generate', 'create', 'build']):
+            return "development"
+        
+        else:
+            return "generic"
     
     def _get_prompt_directories(self) -> List[Path]:
         """Get list of directories to scan for prompt files."""
@@ -304,10 +598,8 @@ class Prompt2MCPServer:
                         prompt_file = PromptFile(prompt_path)
                         
                         if not prompt_file.exclude_from_mcp:
-                            # Use relative path from directory as key to avoid conflicts
-                            relative_path = prompt_path.relative_to(directory)
-                            key = str(relative_path).replace('/', '_').replace('\\', '_').replace('.prompt.md', '')
-                            key = key.replace('-', '_').replace(' ', '_')
+                            # Use the same tool name logic for consistency
+                            key = prompt_file.name
                             
                             # Ensure unique keys
                             original_key = key
