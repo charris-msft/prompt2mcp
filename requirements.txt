@@ -1,0 +1,11 @@
+# MCP SDK for building MCP servers
+mcp>=1.2.0
+
+# YAML parsing for prompt file frontmatter
+PyYAML>=6.0.1
+
+# File system monitoring for hot reloading
+watchdog>=3.0.0
+
+# Additional dependencies for async operations
+asyncio-mqtt>=0.11.0; python_version >= "3.7"

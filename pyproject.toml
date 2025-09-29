@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "prompt2mcp"
+version = "1.0.0"
+authors = [
+  { name="AI Assistant" },
+]
+description = "MCP Server that converts VS Code prompt files into MCP tools"
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Communications",
+]
+keywords = ["mcp", "model-context-protocol", "vscode", "prompts", "ai", "llm"]
+
+dependencies = [
+    "mcp>=1.2.0",
+    "PyYAML>=6.0.1",
+    "watchdog>=3.0.0",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/your-username/prompt2mcp"
+"Bug Reports" = "https://github.com/your-username/prompt2mcp/issues"
+
+[project.scripts]
+prompt2mcp = "prompt2mcp:main"
+
+[tool.hatch.version]
+path = "src/prompt2mcp/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/prompt2mcp"]
